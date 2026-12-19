@@ -1,0 +1,472 @@
+diff --git a/src/vs/workbench/browser/layout.ts b/src/vs/workbench/browser/layout.ts
+index b8030373a1cd97d17573ad03ae7e135a30add692..0a569dbc8057bc23916047f74dd6a7bee4b0496d 100644
+--- a/src/vs/workbench/browser/layout.ts
++++ b/src/vs/workbench/browser/layout.ts
+@@ -50,6 +50,7 @@ import { IExtensionService } from '../services/extensions/common/extensions.js';
+ import { ILogService } from '../../platform/log/common/log.js';
+ import { DeferredPromise, Promises } from '../../base/common/async.js';
+ import { IBannerService } from '../services/banner/browser/bannerService.js';
++import { IWorkbenchToolbarService } from './parts/toolbar/toolbarPart.js';
+ import { IPaneCompositePartService } from '../services/panecomposite/browser/panecomposite.js';
+ import { AuxiliaryBarPart } from './parts/auxiliarybar/auxiliaryBarPart.js';
+ import { ITelemetryService } from '../../platform/telemetry/common/telemetry.js';
+@@ -302,6 +303,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 			quickPickTop = top;
+ 		}
+ 
++		if (this.isVisible(Parts.TOOLBAR_PART)) {
++			top += this.getPart(Parts.TOOLBAR_PART).maximumHeight;
++			quickPickTop = top;
++		}
++
+ 		const titlebarVisible = this.isVisible(Parts.TITLEBAR_PART, targetWindow);
+ 		if (titlebarVisible) {
+ 			top += this.getPart(Parts.TITLEBAR_PART).maximumHeight;
+@@ -333,6 +339,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 
+ 	private titleBarPartView!: ISerializableView;
+ 	private bannerPartView!: ISerializableView;
++	private toolbarPartView!: ISerializableView;
+ 	private activityBarPartView!: ISerializableView;
+ 	private sideBarPartView!: ISerializableView;
+ 	private panelPartView!: ISerializableView;
+@@ -435,6 +442,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 		this.notificationService = accessor.get(INotificationService);
+ 		this.statusBarService = accessor.get(IStatusbarService);
+ 		accessor.get(IBannerService);
++		accessor.get(IWorkbenchToolbarService); // the toolbar part, which registers itself with the layout
+ 
+ 		// Listeners
+ 		this.registerLayoutListeners();
+@@ -1547,6 +1555,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 				return !!this.chatPartView && !this.chatPartHidden;
+ 			case Parts.BANNER_PART:
+ 				return this.initialized ? this.workbenchGrid.isViewVisible(this.bannerPartView) : false;
++			case Parts.TOOLBAR_PART:
++				return this.initialized ? this.workbenchGrid.isViewVisible(this.toolbarPartView) : this.getPart(Parts.TOOLBAR_PART).minimumHeight > 0;
+ 			default:
+ 				return false; // any other part cannot be hidden
+ 		}
+@@ -1807,6 +1817,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 	protected createWorkbenchLayout(): void {
+ 		const titleBar = this.getPart(Parts.TITLEBAR_PART);
+ 		const bannerPart = this.getPart(Parts.BANNER_PART);
++		const toolbarPart = this.getPart(Parts.TOOLBAR_PART);
+ 		const editorPart = this.getPart(Parts.EDITOR_PART);
+ 		const activityBar = this.getPart(Parts.ACTIVITYBAR_PART);
+ 		const panelPart = this.getPart(Parts.PANEL_PART);
+@@ -1817,6 +1828,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 		// View references for all parts
+ 		this.titleBarPartView = titleBar;
+ 		this.bannerPartView = bannerPart;
++		this.toolbarPartView = toolbarPart;
+ 		this.sideBarPartView = sideBar;
+ 		this.activityBarPartView = activityBar;
+ 		this.editorPartView = editorPart;
+@@ -1892,6 +1904,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 		const viewMap: Record<string, ISerializableView> = {
+ 			[Parts.ACTIVITYBAR_PART]: this.activityBarPartView,
+ 			[Parts.BANNER_PART]: this.bannerPartView,
++			[Parts.TOOLBAR_PART]: this.toolbarPartView,
+ 			[Parts.TITLEBAR_PART]: this.titleBarPartView,
+ 			[Parts.EDITOR_PART]: this.editorPartView,
+ 			[Parts.PANEL_PART]: this.panelPartView,
+@@ -3157,6 +3170,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 				return this.setEditorHidden(hidden);
+ 			case Parts.BANNER_PART:
+ 				return this.setBannerHidden(hidden);
++			case Parts.TOOLBAR_PART:
++				if (this.initialized) {
++					this.workbenchGrid.setViewVisible(this.toolbarPartView, !hidden);
++				}
++				return;
+ 			case Parts.AUXILIARYBAR_PART:
+ 				return this.setAuxiliaryBarHidden(hidden);
+ 			case Parts.PANEL_PART:
+@@ -3937,9 +3955,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 
+ 		const titleBarHeight = this.titleBarPartView.minimumHeight;
+ 		const bannerHeight = this.bannerPartView.minimumHeight;
++		const toolbarVisible = this.isVisible(Parts.TOOLBAR_PART);
++		const toolbarHeight = toolbarVisible ? this.toolbarPartView.minimumHeight : 30;
+ 		const statusBarHeight = this.statusBarPartView.minimumHeight;
+ 		const activityBarWidth = this.activityBarPartView.minimumWidth;
+-		const middleSectionHeight = height - titleBarHeight - statusBarHeight;
++		const middleSectionHeight = height - titleBarHeight - statusBarHeight - (toolbarVisible ? toolbarHeight : 0);
+ 
+ 		const titleAndBanner: ISerializedNode[] = [
+ 			{
+@@ -4038,6 +4058,13 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 				size: width,
+ 				data: [
+ 					...(this.shouldShowBannerFirst() ? titleAndBanner.reverse() : titleAndBanner),
++					// The toolbar (workbench.toolbar.items), below the title bar and the banner
++					{
++						type: 'leaf',
++						data: { type: Parts.TOOLBAR_PART },
++						size: toolbarHeight,
++						visible: toolbarVisible
++					},
+ 					{
+ 						type: 'branch',
+ 						data: middleSection,
+diff --git a/src/vs/workbench/browser/parts/toolbar/media/toolbarpart.css b/src/vs/workbench/browser/parts/toolbar/media/toolbarpart.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c0a7f632ac73d93c09cc9087f8c9c58a9c932eb
+--- /dev/null
++++ b/src/vs/workbench/browser/parts/toolbar/media/toolbarpart.css
+@@ -0,0 +1,56 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++.monaco-workbench .part.toolbar {
++	box-sizing: border-box;
++	background-color: var(--vscode-titleBar-activeBackground);
++	color: var(--vscode-titleBar-activeForeground);
++	border-bottom: 1px solid var(--vscode-titleBar-border, transparent);
++	overflow: hidden;
++}
++
++.monaco-workbench .part.toolbar > .toolbar-items {
++	display: flex;
++	align-items: center;
++	gap: 2px;
++	height: 100%;
++	padding: 0 8px;
++}
++
++.monaco-workbench .part.toolbar .toolbar-item {
++	display: flex;
++	align-items: center;
++	justify-content: center;
++	min-width: 24px;
++	height: 24px;
++	padding: 0 3px;
++	border-radius: 4px;
++	box-sizing: border-box;
++	cursor: pointer;
++	color: inherit;
++}
++
++.monaco-workbench .part.toolbar .toolbar-item.label {
++	padding: 0 6px;
++	font-size: 12px;
++	white-space: nowrap;
++}
++
++.monaco-workbench .part.toolbar .toolbar-item:hover {
++	background-color: var(--vscode-toolbar-hoverBackground);
++}
++
++.monaco-workbench .part.toolbar .toolbar-item:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: -1px;
++}
++
++.monaco-workbench .part.toolbar .toolbar-separator {
++	width: 1px;
++	height: 16px;
++	margin: 0 4px;
++	background-color: var(--vscode-titleBar-activeForeground);
++	opacity: 0.3;
++}
+diff --git a/src/vs/workbench/browser/parts/toolbar/toolbarPart.ts b/src/vs/workbench/browser/parts/toolbar/toolbarPart.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..deda4ff7630b791c83f5fc5ea8da0351b102adba
+--- /dev/null
++++ b/src/vs/workbench/browser/parts/toolbar/toolbarPart.ts
+@@ -0,0 +1,216 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import './media/toolbarpart.css';
++import { localize } from '../../../../nls.js';
++import { $, addDisposableListener, append, clearNode, EventHelper, EventType } from '../../../../base/browser/dom.js';
++import { StandardKeyboardEvent } from '../../../../base/browser/keyboardEvent.js';
++import { StandardMouseEvent } from '../../../../base/browser/mouseEvent.js';
++import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
++import { toAction } from '../../../../base/common/actions.js';
++import { Emitter } from '../../../../base/common/event.js';
++import { KeyCode } from '../../../../base/common/keyCodes.js';
++import { DisposableStore } from '../../../../base/common/lifecycle.js';
++import { ThemeIcon } from '../../../../base/common/themables.js';
++import { ICommandAction } from '../../../../platform/action/common/action.js';
++import { isIMenuItem, MenuId, MenuRegistry } from '../../../../platform/actions/common/actions.js';
++import { ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
++import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
++import { IHoverService } from '../../../../platform/hover/browser/hover.js';
++import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
++import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
++import { IStorageService } from '../../../../platform/storage/common/storage.js';
++import { IThemeService } from '../../../../platform/theme/common/themeService.js';
++import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
++import { Part } from '../../part.js';
++
++/** Buttons for commands, in a bar below the title bar: `workbench.toolbar.items`. The bar shows while the list has an item. */
++export const TOOLBAR_ITEMS = 'workbench.toolbar.items';
++
++export interface IToolbarItem {
++	/** A command identifier, or `|` for a separator. */
++	readonly command: string;
++	readonly args?: unknown;
++	/** A product icon (codicon) name; by default the command's own icon, else its title as text. */
++	readonly icon?: string;
++	readonly title?: string;
++}
++
++export const IWorkbenchToolbarService = createDecorator<IWorkbenchToolbarService>('workbenchToolbarService');
++
++export interface IWorkbenchToolbarService {
++	readonly _serviceBrand: undefined;
++}
++
++export class ToolbarPart extends Part implements IWorkbenchToolbarService {
++
++	declare readonly _serviceBrand: undefined;
++
++	// #region IView
++
++	readonly height: number = 30;
++	readonly minimumWidth: number = 0;
++	readonly maximumWidth: number = Number.POSITIVE_INFINITY;
++
++	get minimumHeight(): number {
++		return this.visible ? this.height : 0;
++	}
++
++	get maximumHeight(): number {
++		return this.visible ? this.height : 0;
++	}
++
++	private readonly _onDidChangeSize = this._register(new Emitter<{ width: number; height: number } | undefined>());
++	override get onDidChange() { return this._onDidChangeSize.event; }
++
++	//#endregion
++
++	private visible: boolean;
++	private itemsContainer: HTMLElement | undefined;
++	private readonly itemDisposables = this._register(new DisposableStore());
++
++	constructor(
++		@IThemeService themeService: IThemeService,
++		@IWorkbenchLayoutService layoutService: IWorkbenchLayoutService,
++		@IStorageService storageService: IStorageService,
++		@IConfigurationService private readonly configurationService: IConfigurationService,
++		@ICommandService private readonly commandService: ICommandService,
++		@IHoverService private readonly hoverService: IHoverService,
++		@IContextMenuService private readonly contextMenuService: IContextMenuService,
++	) {
++		super(Parts.TOOLBAR_PART, { hasTitle: false }, themeService, storageService, layoutService);
++
++		// Known before the grid is created, which asks whether this part shows
++		this.visible = this.getItems().length > 0;
++
++		this._register(this.configurationService.onDidChangeConfiguration(e => {
++			if (e.affectsConfiguration(TOOLBAR_ITEMS)) {
++				this.update();
++			}
++		}));
++	}
++
++	protected override createContentArea(parent: HTMLElement): HTMLElement {
++		this.element = parent;
++		this.element.setAttribute('aria-label', localize('toolbar', "Toolbar"));
++		this.itemsContainer = append(this.element, $('.toolbar-items'));
++		this._register(addDisposableListener(this.element, EventType.CONTEXT_MENU, e => this.showContextMenu(e)));
++		this.render();
++
++		return this.element;
++	}
++
++	private getItems(): IToolbarItem[] {
++		const value = this.configurationService.getValue<unknown>(TOOLBAR_ITEMS);
++		if (!Array.isArray(value)) {
++			return [];
++		}
++		const items: IToolbarItem[] = [];
++		for (const item of value) {
++			if (typeof item === 'string' && item) {
++				items.push({ command: item });
++			} else if (item && typeof item === 'object' && typeof (item as IToolbarItem).command === 'string' && (item as IToolbarItem).command) {
++				items.push(item as IToolbarItem);
++			}
++		}
++		return items;
++	}
++
++	private update(): void {
++		const visible = this.getItems().length > 0;
++		this.render();
++		if (visible !== this.visible) {
++			this.visible = visible;
++			this.layoutService.setPartHidden(!visible, Parts.TOOLBAR_PART);
++			this._onDidChangeSize.fire(undefined);
++		}
++	}
++
++	private render(): void {
++		const container = this.itemsContainer;
++		if (!container) {
++			return;
++		}
++		this.itemDisposables.clear();
++		clearNode(container);
++
++		for (const item of this.getItems()) {
++			if (item.command === '|') {
++				append(container, $('.toolbar-separator'));
++				continue;
++			}
++
++			const command = this.findCommand(item.command);
++			const commandTitle = command ? (typeof command.title === 'string' ? command.title : command.title.value) : undefined;
++			const title = item.title ?? commandTitle ?? item.command;
++			const icon = item.icon ? ThemeIcon.fromId(item.icon) : ThemeIcon.isThemeIcon(command?.icon) ? command.icon : undefined;
++
++			const button = append(container, $('a.toolbar-item', { role: 'button', tabIndex: 0 }));
++			button.setAttribute('aria-label', title);
++			button.dataset.command = item.command;
++			if (icon) {
++				append(button, $('span', undefined)).classList.add(...ThemeIcon.asClassNameArray(icon));
++			} else {
++				button.classList.add('label');
++				button.textContent = title;
++			}
++			this.itemDisposables.add(this.hoverService.setupManagedHover(getDefaultHoverDelegate('mouse'), button, title));
++
++			const run = () => {
++				const args = Array.isArray(item.args) ? item.args : item.args === undefined ? [] : [item.args];
++				this.commandService.executeCommand(item.command, ...args);
++			};
++			this.itemDisposables.add(addDisposableListener(button, EventType.CLICK, e => {
++				EventHelper.stop(e, true);
++				run();
++			}));
++			this.itemDisposables.add(addDisposableListener(button, EventType.KEY_DOWN, e => {
++				const event = new StandardKeyboardEvent(e);
++				if (event.equals(KeyCode.Enter) || event.equals(KeyCode.Space)) {
++					EventHelper.stop(e, true);
++					run();
++				}
++			}));
++		}
++	}
++
++	/** A command's title and icon: from its registration, or else from the menus that show it (the Command Palette, the menu bar). */
++	private findCommand(id: string): ICommandAction | undefined {
++		const registered = MenuRegistry.getCommand(id);
++		if (registered) {
++			return registered;
++		}
++		for (const menu of [MenuId.CommandPalette, MenuId.MenubarFileMenu, MenuId.MenubarEditMenu, MenuId.MenubarSelectionMenu, MenuId.MenubarViewMenu, MenuId.MenubarGoMenu]) {
++			for (const menuItem of MenuRegistry.getMenuItems(menu)) {
++				if (isIMenuItem(menuItem) && menuItem.command.id === id) {
++					return menuItem.command;
++				}
++			}
++		}
++		return undefined;
++	}
++
++	private showContextMenu(e: MouseEvent): void {
++		EventHelper.stop(e, true);
++		const event = new StandardMouseEvent(this.element.ownerDocument.defaultView ?? globalThis as unknown as Window, e);
++		this.contextMenuService.showContextMenu({
++			getAnchor: () => event,
++			getActions: () => [toAction({
++				id: 'workbench.toolbar.customize',
++				label: localize('customizeToolbar', "Customize Toolbar..."),
++				run: () => this.commandService.executeCommand('workbench.action.openSettings', TOOLBAR_ITEMS)
++			})]
++		});
++	}
++
++	toJSON(): object {
++		return {
++			type: Parts.TOOLBAR_PART
++		};
++	}
++}
++
++registerSingleton(IWorkbenchToolbarService, ToolbarPart, InstantiationType.Eager);
+diff --git a/src/vs/workbench/browser/workbench.contribution.ts b/src/vs/workbench/browser/workbench.contribution.ts
+index 6b5a439c227c9bb3982bb419d59e5f1c7a33e27f..8562de17a376d1ebe6ba9d5e9053bb0eacde5d77 100644
+--- a/src/vs/workbench/browser/workbench.contribution.ts
++++ b/src/vs/workbench/browser/workbench.contribution.ts
+@@ -778,6 +778,26 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
+ 				],
+ 				agentsWindow: { default: 'toggle', readOnly: true },
+ 			},
++			'workbench.toolbar.items': {
++				'type': 'array',
++				'items': {
++					'anyOf': [
++						{ 'type': 'string', 'description': localize('toolbarItemCommand', "A command identifier, or `|` for a separator.") },
++						{
++							'type': 'object',
++							'required': ['command'],
++							'properties': {
++								'command': { 'type': 'string', 'description': localize('toolbarItemCommandProperty', "The command to run, or `|` for a separator.") },
++								'args': { 'description': localize('toolbarItemArgs', "Arguments for the command. A list is passed as separate arguments.") },
++								'icon': { 'type': 'string', 'description': localize('toolbarItemIcon', "A product icon name, such as `save` or `debug-start`. By default the command's own icon, or else its title as text.") },
++								'title': { 'type': 'string', 'description': localize('toolbarItemTitle', "The text for the hover and screen readers, and for the button when it has no icon. By default the command's title.") }
++							}
++						}
++					]
++				},
++				'default': [],
++				'markdownDescription': localize('toolbarItems', "Buttons for commands in a toolbar below the title bar. The toolbar shows while this list has an item. Each item is a command identifier, `|` for a separator, or an object with `command` and, optionally, `args`, `icon` and `title`."),
++			},
+ 			'workbench.view.alwaysShowHeaderActions': {
+ 				'type': 'boolean',
+ 				'default': false,
+diff --git a/src/vs/workbench/browser/workbench.ts b/src/vs/workbench/browser/workbench.ts
+index c806624875a92dedc39105f2ef49e01a818fc49c..c97795b8f7e7d489721b890abe7bd9cb223d61cb 100644
+--- a/src/vs/workbench/browser/workbench.ts
++++ b/src/vs/workbench/browser/workbench.ts
+@@ -326,6 +326,7 @@ export class Workbench extends Layout {
+ 		for (const { id, role, classes, options } of [
+ 			{ id: Parts.TITLEBAR_PART, role: 'none', classes: ['titlebar'] },
+ 			{ id: Parts.BANNER_PART, role: 'banner', classes: ['banner'] },
++			{ id: Parts.TOOLBAR_PART, role: 'toolbar', classes: ['toolbar'] },
+ 			{ id: Parts.ACTIVITYBAR_PART, role: 'none', classes: ['activitybar', this.getSideBarPosition() === Position.LEFT ? 'left' : 'right'] }, // Use role 'none' for some parts to make screen readers less chatty #114892
+ 			{ id: Parts.SIDEBAR_PART, role: 'none', classes: ['sidebar', this.getSideBarPosition() === Position.LEFT ? 'left' : 'right'] },
+ 			// A chat part only where a feature registered one as the window started
+diff --git a/src/vs/workbench/services/layout/browser/layoutService.ts b/src/vs/workbench/services/layout/browser/layoutService.ts
+index accf2dd3477235d08dd212f8cfacef116af820d1..c3b94cedbcdd64a350cc68dde4882239cef3561b 100644
+--- a/src/vs/workbench/services/layout/browser/layoutService.ts
++++ b/src/vs/workbench/services/layout/browser/layoutService.ts
+@@ -21,6 +21,7 @@ export const IWorkbenchLayoutService = refineServiceDecorator<ILayoutService, IW
+ export const enum Parts {
+ 	TITLEBAR_PART = 'workbench.parts.titlebar',
+ 	BANNER_PART = 'workbench.parts.banner',
++	TOOLBAR_PART = 'workbench.parts.toolbar',
+ 	ACTIVITYBAR_PART = 'workbench.parts.activitybar',
+ 	SIDEBAR_PART = 'workbench.parts.sidebar',
+ 	PANEL_PART = 'workbench.parts.panel',
+@@ -184,7 +185,7 @@ export function positionToString(position: Position): string {
+  * outer gutter. Both grid rows above the middle section (title bar and banner) must be hidden.
+  */
+ export function isFloatingTopEdgeExposed(layoutService: IWorkbenchLayoutService, targetWindow: Window): boolean {
+-	return !layoutService.isVisible(Parts.TITLEBAR_PART, targetWindow) && !layoutService.isVisible(Parts.BANNER_PART);
++	return !layoutService.isVisible(Parts.TITLEBAR_PART, targetWindow) && !layoutService.isVisible(Parts.BANNER_PART) && !layoutService.isVisible(Parts.TOOLBAR_PART);
+ }
+ 
+ /**
+diff --git a/src/vs/workbench/workbench.common.main.ts b/src/vs/workbench/workbench.common.main.ts
+index 60a7926c13c30a38db012a0cd08240a95a371084..fc131b55e03d606ffdd29b98a972d745eb06e27f 100644
+--- a/src/vs/workbench/workbench.common.main.ts
++++ b/src/vs/workbench/workbench.common.main.ts
+@@ -50,6 +50,7 @@ import './browser/parts/editor/diffEditor.workbench.contribution.js';
+ import './browser/parts/editor/editorParts.js';
+ import './browser/parts/paneCompositePartService.js';
+ import './browser/parts/banner/bannerPart.js';
++import './browser/parts/toolbar/toolbarPart.js';
+ import './browser/parts/statusbar/statusbarPart.js';
+ import './browser/parts/titlebar/menubar.contribution.js';
+ 

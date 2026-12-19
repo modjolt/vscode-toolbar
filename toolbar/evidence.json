@@ -1,0 +1,16 @@
+{
+  "note": "Selected by the author for this page. A selection is not an approval: publishing needs the person's own approval of the exact plan, in their own terminal.",
+  "approved": [
+    {
+      "file": "evidence/toolbar.png",
+      "alt": "VS Code with the toolbar mod: a row of buttons below the title bar for New File, Save, Save All, Undo, Redo, Find, Start Debugging, Run Build Task, Toggle Terminal, Split Editor and a Go to File text ",
+      "approved": true,
+      "size": 137565,
+      "sha256": "97753e5a62399d2915db9aa441a52375dfafa04c472e58a647fdeae7961bc543",
+      "record": {
+        "content": "38e09eb19720ab1fd7ed234b5abb413a32f27edfe203357521b24fb00a468015",
+        "date": "2026-12-19"
+      }
+    }
+  ]
+}

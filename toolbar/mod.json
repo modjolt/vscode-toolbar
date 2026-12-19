@@ -1,0 +1,111 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "toolbar",
+  "title": "A toolbar below the title bar with buttons for any commands, set in…",
+  "app": "microsoft/vscode",
+  "upstream": "https://github.com/microsoft/vscode",
+  "base": {
+    "ref": "1.151.0",
+    "sha": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "buttons",
+      "run": "node \"$MODJOLT_CHECKS/toolbar.mjs\" buttons",
+      "timeout": 300
+    },
+    {
+      "name": "live",
+      "run": "node \"$MODJOLT_CHECKS/toolbar.mjs\" live",
+      "timeout": 300
+    },
+    {
+      "name": "stock-unchanged",
+      "run": "node \"$MODJOLT_CHECKS/toolbar.mjs\" stock",
+      "timeout": 300
+    }
+  ],
+  "files": [
+    "src/vs/workbench/browser/layout.ts",
+    "src/vs/workbench/browser/parts/toolbar/media/toolbarpart.css",
+    "src/vs/workbench/browser/parts/toolbar/toolbarPart.ts",
+    "src/vs/workbench/browser/workbench.contribution.ts",
+    "src/vs/workbench/browser/workbench.ts",
+    "src/vs/workbench/services/layout/browser/layoutService.ts",
+    "src/vs/workbench/workbench.common.main.ts"
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "buttons",
+      "live"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "1.151.0",
+      "commit": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "24.22.3",
+      "date": "2026-12-19"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "1.151.0",
+      "commit": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97",
+      "content": "38e09eb19720ab1fd7ed234b5abb413a32f27edfe203357521b24fb00a468015",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "buttons",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "live",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-19",
+      "exact": true
+    }
+  },
+  "setup": {
+    "install": "mkdir -p .build/bin && corepack enable --install-directory .build/bin pnpm && PATH=\"$PWD/.build/bin:$PATH\" pnpm install --frozen-lockfile",
+    "test": "npm test",
+    "hints": [],
+    "build": "mkdir -p .build/bin && corepack enable --install-directory .build/bin pnpm && PATH=\"$PWD/.build/bin:$PATH\" node build/next/build-fast.ts"
+  },
+  "hash": "38e09eb19720ab1fd7ed234b5abb413a32f27edfe203357521b24fb00a468015",
+  "listing": {
+    "description": "A toolbar below the title bar with buttons for any commands, set in…, for microsoft/vscode 1.151.0. Community mod. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "vscode-mod",
+      "vscode",
+      "javascript"
+    ]
+  }
+}
